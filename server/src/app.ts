@@ -7,6 +7,7 @@ import userRoutes from "./modules/users/user.routes";
 import workspaceRoutes from "./modules/workspaces/workspace.routes";
 import ProjectRoutes from "./modules/projects/project.routes";
 import taskRoutes from "./modules/tasks/task.routes";
+import commentRoutes from "./modules/comments/comment.routes";
 
 const app = express();
 
@@ -29,5 +30,6 @@ app.use("/api/v1/users", userRoutes);
 app.use("/api/v1/workspaces", workspaceRoutes);
 app.use("/api/v1", ProjectRoutes);
 app.use("/api/v1", taskRoutes);
+app.use("/api/v1", commentRoutes);
 
 export default app;
