@@ -38,7 +38,7 @@ const projectSchema = new Schema<IProject>(
         status: {
             type: String,
             enum: ["planning", "active", "completed", "archived"],
-            dafault: "planning",
+            default: "planning",
             required: true,
         },
         startDate: {

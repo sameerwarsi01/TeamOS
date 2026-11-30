@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import Task from "./task.model";
 import Project from "../projects/project.model";
 import WorkspaceMember from "../workspaces/workspace-member.model";
+import { createActivity } from "../activities/activity.service";
 
 import type {
   CreateTaskInput,
@@ -74,6 +75,18 @@ export const createTask = async (
     }),
   });
 
+  await createActivity({
+  workspaceId,
+  userId,
+  entityType: "task",
+  entityId: task._id.toString(),
+  action: "created",
+  details: {
+    title: task.title,
+    projectId: projectId,
+  },
+});
+
   return task;
 };
 
@@ -144,6 +157,7 @@ export const getTaskById = async (
   return task;
 };
 
+
 export const updateTask = async (
   taskId: string,
   userId: string,
@@ -182,6 +196,8 @@ export const updateTask = async (
     }
   }
 
+  const oldStatus = task.status;
+
   const updatedTask = await Task.findByIdAndUpdate(
     taskId,
     { $set: data },
@@ -190,6 +206,44 @@ export const updateTask = async (
     .populate("assignedTo", "name email")
     .populate("createdBy", "name email")
     .populate("projectId", "name status");
+
+  if (updatedTask) {
+    const isStatusChanged =
+      data.status !== undefined && data.status !== oldStatus;
+
+    const updatedFields = Object.keys(data).filter(
+      (field) => field !== "status"
+    );
+
+    if (isStatusChanged) {
+      await createActivity({
+        workspaceId: task.workspaceId.toString(),
+        userId,
+        entityType: "task",
+        entityId: task._id.toString(),
+        action: "status_changed",
+        details: {
+          title: updatedTask.title,
+          oldStatus,
+          newStatus: updatedTask.status,
+        },
+      });
+    }
+
+    if (updatedFields.length > 0) {
+      await createActivity({
+        workspaceId: task.workspaceId.toString(),
+        userId,
+        entityType: "task",
+        entityId: task._id.toString(),
+        action: "updated",
+        details: {
+          title: updatedTask.title,
+          updatedFields,
+        },
+      });
+    }
+  }
 
   return updatedTask;
 };
@@ -218,6 +272,17 @@ export const deleteTask = async (
   }
 
   await Task.deleteOne({ _id: task._id });
+
+  await createActivity({
+  workspaceId: task.workspaceId.toString(),
+  userId,
+  entityType: "task",
+  entityId: task._id.toString(),
+  action: "deleted",
+  details: {
+    title: task.title,
+  },
+});
 
   return { taskId: task._id };
 };

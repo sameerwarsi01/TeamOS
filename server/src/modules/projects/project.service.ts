@@ -2,6 +2,8 @@
 import mongoose from "mongoose";
 import Project from "./project.model";
 import WorkspaceMember from "../workspaces/workspace-member.model";
+import { createActivity } from "../activities/activity.service";
+
 import type {
   CreateProjectInput,
   UpdateProjectInput,
@@ -41,6 +43,17 @@ export const createProject = async (
     workspaceId: new mongoose.Types.ObjectId(workspaceId),
     createdBy: new mongoose.Types.ObjectId(userId),
   });
+
+  await createActivity({
+  workspaceId,
+  userId,
+  entityType: "project",
+  entityId: project._id.toString(),
+  action: "created",
+  details: {
+    name: project.name,
+  },
+});
 
   return project;
 };
@@ -102,6 +115,20 @@ export const updateProject = async (
     { new: true, runValidators: true }
   );
 
+  if (updatedProject) {
+    await createActivity({
+      workspaceId: project.workspaceId.toString(),
+      userId,
+      entityType: "project",
+      entityId: project._id.toString(),
+      action: "updated",
+      details: {
+        name: updatedProject.name,
+        updatedFields: Object.keys(data),
+      },
+    });
+  }
+
   return updatedProject;
 };
 
@@ -126,6 +153,17 @@ export const deleteProject = async (
   }
 
   await Project.deleteOne({ _id: project._id });
+
+  await createActivity({
+    workspaceId: project.workspaceId.toString(),
+    userId,
+    entityType: "project",
+    entityId: project._id.toString(),
+    action: "deleted",
+    details: {
+      name: project.name,
+    },
+  });
 
   return { projectId: project._id };
 };
