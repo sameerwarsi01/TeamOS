@@ -3,6 +3,7 @@ import Task from "./task.model";
 import Project from "../projects/project.model";
 import WorkspaceMember from "../workspaces/workspace-member.model";
 import { createActivity } from "../activities/activity.service";
+import { createNotification } from "../notifications/notification.service";
 
 import type {
   CreateTaskInput,
@@ -86,6 +87,20 @@ export const createTask = async (
     projectId: projectId,
   },
 });
+
+  // Create notification for the assigned user
+  if (data.assignedTo && data.assignedTo !== userId) {
+    await createNotification({
+      recipientId: data.assignedTo,
+      workspaceId,
+      senderId: userId,
+      type: "task_assigned",
+      title: "New Task Assigned",
+      message: `You have been assigned a new task: ${task.title}`,
+      entityType: "task",
+      entityId: task._id.toString(),
+    });
+  }
 
   return task;
 };
