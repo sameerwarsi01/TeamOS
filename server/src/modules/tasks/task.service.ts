@@ -245,6 +245,22 @@ export const updateTask = async (
       });
     }
 
+      // Create notification when task status changes
+      const assignedUserId = task.assignedTo?.toString();
+
+      if (isStatusChanged && assignedUserId && assignedUserId !== userId) {
+        await createNotification({
+          recipientId: assignedUserId,
+          workspaceId: task.workspaceId.toString(),
+          senderId: userId,
+          type: "task_status_changed",
+          title: "Task Status Updated",
+          message: `Task "${updatedTask.title}" status changed from ${oldStatus} to ${updatedTask.status}.`,
+          entityType: "task",
+          entityId: task._id.toString(),
+        });
+      }
+
     if (updatedFields.length > 0) {
       await createActivity({
         workspaceId: task.workspaceId.toString(),

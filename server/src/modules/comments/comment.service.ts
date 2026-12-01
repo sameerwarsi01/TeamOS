@@ -1,8 +1,9 @@
-
 import mongoose from "mongoose";
 import Comment from "./comment.model";
 import Task from "../tasks/task.model";
 import WorkspaceMember from "../workspaces/workspace-member.model";
+import { createNotification } from "../notifications/notification.service";
+
 import {
   CreateCommentInput,
   UpdateCommentInput,
@@ -54,6 +55,31 @@ export const createComment = async (
     userId: new mongoose.Types.ObjectId(userId),
     content: data.content,
   });
+
+  // Notify assigned user and task creator
+  const recipients = new Set<string>();
+
+  if (task.assignedTo) {
+    recipients.add(task.assignedTo.toString());
+  }
+
+  recipients.add(task.createdBy.toString());
+
+  // Don't notify the comment author
+  recipients.delete(userId);
+
+  for (const recipientId of recipients) {
+    await createNotification({
+      recipientId,
+      workspaceId: task.workspaceId.toString(),
+      senderId: userId,
+      type: "task_comment",
+      title: "New Task Comment",
+      message: `A new comment was added to task "${task.title}".`,
+      entityType: "task",
+      entityId: task._id.toString(),
+    });
+  }
 
   return comment;
 };
