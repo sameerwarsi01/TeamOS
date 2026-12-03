@@ -10,6 +10,7 @@ import taskRoutes from "./modules/tasks/task.routes";
 import commentRoutes from "./modules/comments/comment.routes";
 import activeRoutes from "./modules/activities/activity.routes";
 import notificationRoutes from "./modules/notifications/notification.routes";
+import dashboardRoutes from "./modules/dashboard/dashboard.routes";
 
 const app = express();
 
@@ -35,5 +36,23 @@ app.use("/api/v1", taskRoutes);
 app.use("/api/v1", commentRoutes);
 app.use("/api/v1", activeRoutes);
 app.use("/api/v1", notificationRoutes);
+app.use("/api/v1", dashboardRoutes);
+
+// Global Error Handler
+app.use(
+  (
+    err: Error & { statusCode?: number },
+    req: Request,
+    res: Response,
+    next: express.NextFunction
+  ) => {
+    const statusCode = err.statusCode || 500;
+
+    return res.status(statusCode).json({
+      success: false,
+      message: err.message || "Internal Server Error",
+    });
+  }
+);
 
 export default app;
