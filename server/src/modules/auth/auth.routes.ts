@@ -1,6 +1,11 @@
 import { Router } from "express";
 
 import {
+  authLimiter,
+  registerLimiter,
+} from "../../middleware/rate-limit.middleware";
+
+import {
     registerController,
     loginController,
     refreshTokenController,
@@ -9,11 +14,11 @@ import {
 
 const router = Router();
 
-// Register router
-router.post("/register", registerController);
+// Register route
+router.post("/register", registerLimiter, registerController);
 
 // Login route
-router.post("/login", loginController);
+router.post("/login", authLimiter, loginController);
 
 // Refresh Token Route
 router.post("/refresh", refreshTokenController);

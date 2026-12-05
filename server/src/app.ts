@@ -1,6 +1,8 @@
 
 import express, { Request, Response } from "express";
 import cookieParser from "cookie-parser";
+import helmet from "helmet";
+import cors from "cors";
 
 import authRoutes from "./modules/auth/auth.routes";
 import userRoutes from "./modules/users/user.routes";
@@ -14,9 +16,22 @@ import dashboardRoutes from "./modules/dashboard/dashboard.routes";
 
 const app = express();
 
-// Middlewares
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// CORS Configuration
+app.use(
+  cors({
+    origin: process.env.CLIENT_URL,
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  })
+);
+
+// Security Middleware
+app.use(helmet());
+
+// Request Parsing Middleware
+app.use(express.json({ limit: "10kb" }));
+app.use(express.urlencoded({ extended: true, limit: "10kb" }));
 app.use(cookieParser());
 
 // Health Check
@@ -38,6 +53,14 @@ app.use("/api/v1", activeRoutes);
 app.use("/api/v1", notificationRoutes);
 app.use("/api/v1", dashboardRoutes);
 
+// 404 Not Found Handler
+app.use((req: Request, res: Response) => {
+  return res.status(404).json({
+    success: false,
+    message: `Route not found: ${req.method} ${req.originalUrl}`,
+  });
+});
+
 // Global Error Handler
 app.use(
   (
@@ -46,11 +69,23 @@ app.use(
     res: Response,
     next: express.NextFunction
   ) => {
-    const statusCode = err.statusCode || 500;
+    const statusCode =
+      typeof err.statusCode === "number" &&
+      err.statusCode >= 400 &&
+      err.statusCode <= 599
+        ? err.statusCode
+        : 500;
+
+    if (statusCode === 500) {
+      console.error("INTERNAL SERVER ERROR:", err);
+    }
 
     return res.status(statusCode).json({
       success: false,
-      message: err.message || "Internal Server Error",
+      message:
+        statusCode === 500
+          ? "Internal server error"
+          : err.message,
     });
   }
 );
