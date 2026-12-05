@@ -1,62 +1,89 @@
-import jwt, { 
-    type JwtPayload,
-    type SignOptions,
+import jwt, {
+  type JwtPayload,
+  type SignOptions,
 } from "jsonwebtoken";
 
-// Token Payload Type
 export interface AuthTokenPayload extends JwtPayload {
-    userId: string;
+  userId: string;
 }
+
+// Validate environment variables
+const getSecret = (key: string): string => {
+  const secret = process.env[key];
+
+  if (!secret || secret.length < 32) {
+    throw new Error(
+      `${key} must be configured with at least 32 characters`
+    );
+  }
+
+  return secret;
+};
+
+const getExpiry = (
+  key: string
+): SignOptions["expiresIn"] => {
+  const expiry = process.env[key];
+
+  if (!expiry) {
+    throw new Error(`${key} is missing in environment variables`);
+  }
+
+  return expiry as SignOptions["expiresIn"];
+};
 
 // Generate Access Token
 export const generateAccessToken = (userId: string): string => {
-    return jwt.sign(
-        { userId },
-        process.env.ACCESS_TOKEN_SECRET as string,
-        {
-            expiresIn: process.env.ACCESS_TOKEN_EXPIRES_IN as SignOptions["expiresIn"], 
-        }
-    );
+  return jwt.sign(
+    { userId },
+    getSecret("ACCESS_TOKEN_SECRET"),
+    {
+      expiresIn: getExpiry("ACCESS_TOKEN_EXPIRES_IN"),
+      algorithm: "HS256",
+    }
+  );
 };
 
-// Generate Refresh toekn
+// Generate Refresh Token
 export const generateRefreshToken = (userId: string): string => {
-    return jwt.sign(
-        { userId },
-        process.env.REFRESH_TOKEN_SECRET as string,
-        {
-            expiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN as SignOptions["expiresIn"],
-        }
-    );
+  return jwt.sign(
+    { userId },
+    getSecret("REFRESH_TOKEN_SECRET"),
+    {
+      expiresIn: getExpiry("REFRESH_TOKEN_EXPIRES_IN"),
+      algorithm: "HS256",
+    }
+  );
 };
 
 // Verify Access Token
 export const verifyAccessToken = (
-    token: string
+  token: string
 ): AuthTokenPayload => {
-    const decoded = jwt.verify(
-        token,
-        process.env.ACCESS_TOKEN_SECRET as string
-    );
+  const decoded = jwt.verify(
+    token,
+    getSecret("ACCESS_TOKEN_SECRET"),
+    { algorithms: ["HS256"] }
+  );
 
-    if (
-        typeof decoded === "string" ||
-        typeof decoded.userId !== "string"
-    ) {
-        throw new Error("Invalid access token");
-    }
+  if (
+    typeof decoded === "string" ||
+    typeof decoded.userId !== "string"
+  ) {
+    throw new Error("Invalid access token");
+  }
 
-
-    return decoded as AuthTokenPayload;
+  return decoded as AuthTokenPayload;
 };
 
-// Verify Refresh token
+// Verify Refresh Token
 export const verifyRefreshToken = (
   token: string
 ): AuthTokenPayload => {
   const decoded = jwt.verify(
     token,
-    process.env.REFRESH_TOKEN_SECRET as string
+    getSecret("REFRESH_TOKEN_SECRET"),
+    { algorithms: ["HS256"] }
   );
 
   if (

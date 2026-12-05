@@ -42,6 +42,12 @@ const refreshSessionSchema = new Schema<IRefreshSession>(
 }
 );
 
+// Prevent duplicate refresh token sessions
+refreshSessionSchema.index(
+  { refreshTokenHash: 1 },
+  { unique: true }
+);
+
 // Automatically delete expired sessions
 refreshSessionSchema.index(
   { expiresAt: 1 },

@@ -1,8 +1,41 @@
-
 import { createHash } from "node:crypto";
 import mongoose from "mongoose";
-
 import RefreshSession from "./refresh-session.model";
+
+// Calculate Refresh Token Expiry Date
+const calculateRefreshTokenMaxAgeMs = (): number => {
+  const expiry = process.env.REFRESH_TOKEN_EXPIRES_IN;
+
+  if (!expiry) {
+    throw new Error("REFRESH_TOKEN_EXPIRES_IN is missing");
+  }
+
+  const match = expiry.match(/^(\d+)([smhd])$/);
+
+  if (!match) {
+    throw new Error("Invalid REFRESH_TOKEN_EXPIRES_IN format");
+  }
+
+  const value = Number(match[1]);
+  const unit = match[2];
+
+  const multipliers: Record<string, number> = {
+    s: 1000,
+    m: 60 * 1000,
+    h: 60 * 60 * 1000,
+    d: 24 * 60 * 60 * 1000,
+  };
+
+  return value * multipliers[unit];
+};
+
+export const getRefreshTokenMaxAgeMs = () => {
+  return calculateRefreshTokenMaxAgeMs();
+};
+
+const getRefreshTokenExpiryDate = (): Date => {
+  return new Date(Date.now() + calculateRefreshTokenMaxAgeMs());
+};
 
 // Hash Refresh Token
 export const hashRefreshToken = (token: string): string => {
@@ -18,9 +51,7 @@ export const createRefreshSession = async (
 ) => {
   const refreshTokenHash = hashRefreshToken(refreshToken);
 
-  const expiresAt = new Date(
-    Date.now() + 7 * 24 * 60 * 60 * 1000
-  );
+  const expiresAt = getRefreshTokenExpiryDate();
 
   const session = await RefreshSession.create({
     userId: new mongoose.Types.ObjectId(userId),
@@ -50,6 +81,27 @@ export const revokeRefreshSession = async (sessionId: string) => {
     sessionId,
     { revokedAt: new Date() },
     { returnDocument: "after" }
+  );
+
+  return session;
+};
+
+// Atomically revoke an active refresh session
+export const revokeActiveRefreshSession = async (
+  sessionId: string
+) => {
+  const session = await RefreshSession.findOneAndUpdate(
+    {
+      _id: new mongoose.Types.ObjectId(sessionId),
+      revokedAt: null,
+      expiresAt: { $gt: new Date() },
+    },
+    {
+      $set: { revokedAt: new Date() },
+    },
+    {
+      returnDocument: "after",
+    }
   );
 
   return session;

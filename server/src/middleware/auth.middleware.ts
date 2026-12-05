@@ -1,48 +1,53 @@
-import type { Request, Response, NextFunction } from "express";
 
+import type { Request, Response, NextFunction } from "express";
 import { verifyAccessToken } from "../utils/token";
 
-// Authentication Middleware
 export const authenticateUser = (
-    req: Request,
-    res: Response,
-    next: NextFunction
+  req: Request,
+  res: Response,
+  next: NextFunction
 ) => {
-    try {
-        // 1. Get token from Authorization header
-        const authHeader = req.headers.authorization;
+  try {
+    const authHeader = req.headers.authorization;
 
-        if(!authHeader || !authHeader.startsWith("Bearer ")) {
-            return res.status(401).json({
-                success: false,
-                message: "Access token is required",
-            });
-        }
-
-        // 2. Extract token
-          const token = authHeader.split(" ")[1]?.trim().replace(/^"|"$/g, "");
-
-            if (!token) {
-              return res.status(401).json({
-              success: false,
-              message: "Access token is required",
-    });
-}
-
-        // 3. Verify token
-        const decoded = verifyAccessToken(token);
-
-        // 4. Attach userId to request
-        res.locals.userId = decoded.userId;
-
-        // 5. Move to next middleware or route
-        next();
-
-    } catch (error) {
-
-        return res.status(401).json({
-            success: false,
-            message: "Invalid or expired access token",
-        });
+    if (!authHeader) {
+      return res.status(401).json({
+        success: false,
+        message: "Access token is required",
+      });
     }
+
+    const parts = authHeader.trim().split(/\s+/);
+
+    if (
+      parts.length !== 2 ||
+      parts[0].toLowerCase() !== "bearer" ||
+      !parts[1]
+    ) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid authorization header format",
+      });
+    }
+
+    const token = parts[1];
+
+    const decoded = verifyAccessToken(token);
+
+    if (!decoded.userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid access token payload",
+      });
+    }
+
+    res.locals.userId = decoded.userId;
+
+    return next();
+  } catch (error) {
+    return res.status(401).json({
+      success: false,
+      message: "Invalid or expired access token",
+    });
+  }
 };

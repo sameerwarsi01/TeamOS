@@ -1,5 +1,7 @@
 
 import type { Request, Response } from "express";
+import { AuthError } from "./auth.error";
+import { ZodError } from "zod";
 
 import {
   registerSchema,
@@ -20,6 +22,8 @@ import {
 import {
   createRefreshSession,
   findRefreshSession,
+  getRefreshTokenMaxAgeMs,
+  revokeActiveRefreshSession,
   revokeRefreshSession,
 } from "./refresh-session.service";
 
@@ -29,27 +33,34 @@ export const registerController = async (
   res: Response
 ) => {
   try {
-    // 1. Validate request body
     const validateData = registerSchema.parse(req.body);
-
-    // 2. Register user
     const user = await registerUser(validateData);
 
-    // 3. Send response
     return res.status(201).json({
       success: true,
       message: "User registered successfully",
       data: user,
     });
-
   } catch (error) {
-    
-    if (error instanceof Error) {
+    if (error instanceof ZodError) {
       return res.status(400).json({
+        success: false,
+        message: "Validation failed",
+        errors: error.issues.map((issue) => ({
+          field: issue.path.join("."),
+          message: issue.message,
+        })),
+      });
+    }
+
+    if (error instanceof AuthError) {
+      return res.status(error.statusCode).json({
         success: false,
         message: error.message,
       });
     }
+
+    console.error("REGISTER ERROR:", error);
 
     return res.status(500).json({
       success: false,
@@ -64,31 +75,24 @@ export const loginController = async (
   res: Response
 ) => {
   try {
-    // 1. Validate request body
     const validateData = loginSchema.parse(req.body);
-
-    // 2. Authenticate user
     const user = await loginUser(validateData);
 
-    // 3. Generate tokens
     const userId = user._id.toString();
 
     const accessToken = generateAccessToken(userId);
     const refreshToken = generateRefreshToken(userId);
 
-    // 4. Save refresh token hash in database
     await createRefreshSession(userId, refreshToken);
 
-    // 5. Set refresh token in HttpOnly cookie
     res.cookie("refreshToken", refreshToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+      maxAge: getRefreshTokenMaxAgeMs(),
       path: "/",
     });
 
-    // 6. Send response
     return res.status(200).json({
       success: true,
       message: "Login successful",
@@ -97,15 +101,26 @@ export const loginController = async (
         accessToken,
       },
     });
-
   } catch (error) {
-
-    if (error instanceof Error) {
+    if (error instanceof ZodError) {
       return res.status(400).json({
+        success: false,
+        message: "Validation failed",
+        errors: error.issues.map((issue) => ({
+          field: issue.path.join("."),
+          message: issue.message,
+        })),
+      });
+    }
+
+    if (error instanceof AuthError) {
+      return res.status(error.statusCode).json({
         success: false,
         message: error.message,
       });
     }
+
+    console.error("LOGIN ERROR:", error);
 
     return res.status(500).json({
       success: false,
@@ -120,7 +135,6 @@ export const refreshTokenController = async (
   res: Response
 ) => {
   try {
-    // 1. Get refresh token from cookie
     const refreshToken = req.cookies?.refreshToken;
 
     if (!refreshToken) {
@@ -130,10 +144,7 @@ export const refreshTokenController = async (
       });
     }
 
-    // 2. Verify refresh token
     const decoded = verifyRefreshToken(refreshToken);
-
-    // 3. Find active session in database
     const session = await findRefreshSession(refreshToken);
 
     if (
@@ -146,26 +157,30 @@ export const refreshTokenController = async (
       });
     }
 
-    // 4. Generate new tokens
+    const revokedSession = await revokeActiveRefreshSession(
+      session._id.toString()
+    );
+
+    if (!revokedSession) {
+      return res.status(401).json({
+        success: false,
+        message: "Refresh token has already been used or expired",
+      });
+    }
+
     const newAccessToken = generateAccessToken(decoded.userId);
     const newRefreshToken = generateRefreshToken(decoded.userId);
 
-    // 5. Create new refresh session
     await createRefreshSession(decoded.userId, newRefreshToken);
 
-    // 6. Revoke old refresh session
-    await revokeRefreshSession(session._id.toString());
-
-    // 7. Set new refresh token cookie
     res.cookie("refreshToken", newRefreshToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+      maxAge: getRefreshTokenMaxAgeMs(),
       path: "/",
     });
 
-    // 8. Send new access token
     return res.status(200).json({
       success: true,
       message: "Access token refreshed successfully",
@@ -173,8 +188,9 @@ export const refreshTokenController = async (
         accessToken: newAccessToken,
       },
     });
-
   } catch (error) {
+    console.error("REFRESH TOKEN ERROR:", error);
+
     return res.status(401).json({
       success: false,
       message: "Invalid or expired refresh token",
@@ -182,9 +198,7 @@ export const refreshTokenController = async (
   }
 };
 
-
-
-// LOGOUT CONTROLLER
+// Logout Controller
 export const logoutController = async (
   req: Request,
   res: Response
@@ -192,7 +206,6 @@ export const logoutController = async (
   try {
     const refreshToken = req.cookies?.refreshToken;
 
-    // Revoke refresh session
     if (refreshToken) {
       const session = await findRefreshSession(refreshToken);
 
@@ -201,7 +214,6 @@ export const logoutController = async (
       }
     }
 
-    // Clear refresh token cookie
     res.clearCookie("refreshToken", {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
@@ -213,7 +225,6 @@ export const logoutController = async (
       success: true,
       message: "Logout successful",
     });
-
   } catch (error) {
     console.error("LOGOUT ERROR:", error);
 

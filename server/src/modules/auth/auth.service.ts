@@ -1,6 +1,6 @@
-
 import bcrypt from "bcryptjs";
 import User from "../users/user.model";
+import { AuthError} from "./auth.error";
 import type {
   RegisterInput,
   LoginInput,
@@ -13,8 +13,8 @@ export const registerUser = async (data: RegisterInput) => {
   });
 
   if (existingUser) {
-    throw new Error("Email is already registered");
-  }
+  throw new AuthError("Email is already registered", 409);
+}
 
   // 2. Hash the password
   const hashedPassword = await bcrypt.hash(data.password, 12);
@@ -39,7 +39,7 @@ export const loginUser = async (data: LoginInput) => {
   }).select("+password");
 
   if (!user) {
-    throw new Error("Invalid email or password");
+   throw new AuthError("Invalid email or password", 401);
   }
 
   // 2. Compare entered password with hashed password
@@ -49,7 +49,7 @@ export const loginUser = async (data: LoginInput) => {
   );
 
   if (!isPasswordValid) {
-    throw new Error("Invalid email or password");
+    throw new AuthError("Invalid email or password", 401);
   }
 
   // 3. Exclude password from returned user data
