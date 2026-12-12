@@ -1,4 +1,3 @@
-
 import type { Request, Response } from "express";
 import { AuthError } from "./auth.error";
 import { ZodError } from "zod";
@@ -25,6 +24,7 @@ import {
   getRefreshTokenMaxAgeMs,
   revokeActiveRefreshSession,
   revokeRefreshSession,
+  rotateRefreshSession,
 } from "./refresh-session.service";
 
 // Register Controller
@@ -157,21 +157,21 @@ export const refreshTokenController = async (
       });
     }
 
-    const revokedSession = await revokeActiveRefreshSession(
-      session._id.toString()
-    );
+  const newAccessToken = generateAccessToken(decoded.userId);
+  const newRefreshToken = generateRefreshToken(decoded.userId);
 
-    if (!revokedSession) {
-      return res.status(401).json({
-        success: false,
-        message: "Refresh token has already been used or expired",
-      });
-    }
+  const rotatedSession = await rotateRefreshSession(
+    session._id.toString(),
+    decoded.userId,
+    newRefreshToken
+ );
 
-    const newAccessToken = generateAccessToken(decoded.userId);
-    const newRefreshToken = generateRefreshToken(decoded.userId);
-
-    await createRefreshSession(decoded.userId, newRefreshToken);
+  if (!rotatedSession) {
+    return res.status(401).json({
+    success: false,
+    message: "Refresh token has already been used or expired",
+  });
+}
 
     res.cookie("refreshToken", newRefreshToken, {
       httpOnly: true,

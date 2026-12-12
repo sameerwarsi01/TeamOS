@@ -3,8 +3,11 @@ import jwt, {
   type SignOptions,
 } from "jsonwebtoken";
 
+import { randomUUID } from "node:crypto";
+
 export interface AuthTokenPayload extends JwtPayload {
   userId: string;
+  jti?: string;
 }
 
 // Validate environment variables
@@ -40,6 +43,7 @@ export const generateAccessToken = (userId: string): string => {
     {
       expiresIn: getExpiry("ACCESS_TOKEN_EXPIRES_IN"),
       algorithm: "HS256",
+      jwtid: randomUUID(),
     }
   );
 };
@@ -52,6 +56,7 @@ export const generateRefreshToken = (userId: string): string => {
     {
       expiresIn: getExpiry("REFRESH_TOKEN_EXPIRES_IN"),
       algorithm: "HS256",
+      jwtid: randomUUID(),
     }
   );
 };
@@ -88,7 +93,8 @@ export const verifyRefreshToken = (
 
   if (
     typeof decoded === "string" ||
-    typeof decoded.userId !== "string"
+    typeof decoded.userId !== "string" ||
+    typeof decoded.jti !== "string"
   ) {
     throw new Error("Invalid refresh token");
   }

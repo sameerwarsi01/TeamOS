@@ -1,8 +1,9 @@
-﻿{
+﻿
+{
   "info": {
     "_postman_id": "teamos-api-tests",
     "name": "TeamOS API Tests",
-    "description": "Local automated API tests",
+    "description": "Automated API and authentication lifecycle tests",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -53,6 +54,230 @@
             "exec": [
               "pm.test('Invalid login returns 400', function () {",
               "    pm.response.to.have.status(400);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Register Test User",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const unique = Date.now().toString() + Math.random().toString(36).slice(2, 10);",
+              "const email = 'newman.' + unique + '@example.com';",
+              "const password = 'TeamOS-Test-' + unique + 'A1!';",
+              "pm.environment.set('testEmail', email);",
+              "pm.environment.set('testPassword', password);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Registration returns 201', function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "pm.test('Registration returns a user', function () {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.success).to.eql(true);",
+              "    pm.expect(body.data).to.be.an('object');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Newman Test User\",\n  \"email\": \"{{testEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/auth/register"
+      }
+    },
+    {
+      "name": "Login Test User",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{testEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/auth/login"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Login returns 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('Login returns access token', function () {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.success).to.eql(true);",
+              "    pm.expect(body.data.accessToken).to.be.a('string').and.not.empty;",
+              "    pm.environment.set('accessToken', body.data.accessToken);",
+              "});",
+              "pm.test('Login sets refresh cookie', function () {",
+              "    const cookie = pm.response.headers.get('Set-Cookie') || '';",
+              "    const match = cookie.match(/(?:^|[,; ]+)refreshToken=([^;]+)/);",
+              "    pm.expect(match, 'refreshToken Set-Cookie header').to.not.equal(null);",
+              "    pm.environment.set('refreshTokenA', match[1]);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refresh Token Rotation",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "refreshToken={{refreshTokenA}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/auth/refresh"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const token = pm.environment.get('refreshTokenA');",
+              "console.log('Refresh Token A exists:', Boolean(token));",
+              "console.log('Refresh Token A length:', token ? token.length : 0);",
+              "console.log('Cookie header exists:', Boolean(pm.request.headers.get('Cookie')));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "console.log('Refresh status:', pm.response.code);",
+              "console.log('Refresh response:', pm.response.text());",
+              "pm.test('Refresh returns 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('New access token is returned', function () {",
+              "    const body = pm.response.json();",
+              "    pm.expect(body.success).to.eql(true);",
+              "    pm.expect(body.data.accessToken).to.be.a('string').and.not.empty;",
+              "    pm.environment.set('accessToken', body.data.accessToken);",
+              "});",
+              "pm.test('New refresh cookie is issued', function () {",
+              "    const cookie = pm.response.headers.get('Set-Cookie') || '';",
+              "    const match = cookie.match(/(?:^|[,; ]+)refreshToken=([^;]+)/);",
+              "    pm.expect(match, 'new refreshToken Set-Cookie header').to.not.equal(null);",
+              "    pm.environment.set('refreshTokenB', match[1]);",
+              "    pm.expect(match[1]).to.not.eql(pm.environment.get('refreshTokenA'));",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject Reused Old Refresh Token",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "refreshToken={{refreshTokenA}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/auth/refresh"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Reused old refresh token is rejected', function () {",
+              "    pm.response.to.have.status(401);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Logout Test User",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "refreshToken={{refreshTokenB}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/auth/logout"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Logout returns 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('Logout succeeds', function () {",
+              "    pm.expect(pm.response.json().success).to.eql(true);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject Refresh After Logout",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "refreshToken={{refreshTokenB}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/auth/refresh"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Refresh after logout returns 401', function () {",
+              "    pm.response.to.have.status(401);",
               "});"
             ]
           }
