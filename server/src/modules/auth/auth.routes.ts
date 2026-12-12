@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { doubleCsrfProtection } from "../../middleware/csrf.middleware";
 
 import {
   authLimiter,
@@ -10,9 +11,12 @@ import {
     loginController,
     refreshTokenController,
     logoutController,
+    csrfTokenController,
 } from "./auth.controller";
 
 const router = Router();
+
+router.get("/csrf-token", csrfTokenController);
 
 // Register route
 router.post("/register", registerLimiter, registerController);
@@ -21,9 +25,9 @@ router.post("/register", registerLimiter, registerController);
 router.post("/login", authLimiter, loginController);
 
 // Refresh Token Route
-router.post("/refresh", refreshTokenController);
+router.post("/refresh", doubleCsrfProtection, refreshTokenController);
 
 // Logout Route
-router.post("/logout", logoutController);
+router.post("/logout", doubleCsrfProtection, logoutController);
 
 export default router;

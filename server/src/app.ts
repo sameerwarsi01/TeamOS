@@ -1,4 +1,3 @@
-
 import express, { Request, Response } from "express";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
@@ -22,7 +21,7 @@ app.use(
     origin: process.env.CLIENT_URL,
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allowedHeaders: ["Content-Type", "Authorization"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-CSRF-Token"],
   })
 );
 

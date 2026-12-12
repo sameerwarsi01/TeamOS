@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { AuthError } from "./auth.error";
 import { ZodError } from "zod";
+import { generateCsrfToken } from "../../middleware/csrf.middleware";
 
 import {
   registerSchema,
@@ -231,6 +232,38 @@ export const logoutController = async (
     return res.status(500).json({
       success: false,
       message: "Internal server error",
+    });
+  }
+};
+
+// Generate CSRF Token
+export const csrfTokenController = (
+  req: Request,
+  res: Response
+) => {
+  try {
+    if (!req.cookies?.refreshToken) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required",
+      });
+    }
+
+    const csrfToken = generateCsrfToken(req, res);
+
+    return res.status(200).json({
+      success: true,
+      message: "CSRF token generated successfully",
+      data: {
+        csrfToken,
+      },
+    });
+  } catch (error) {
+    console.error("CSRF TOKEN ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to generate CSRF token",
     });
   }
 };

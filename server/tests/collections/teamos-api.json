@@ -3,7 +3,7 @@
   "info": {
     "_postman_id": "teamos-api-tests",
     "name": "TeamOS API Tests",
-    "description": "Automated API and authentication lifecycle tests",
+    "description": "Automated API, authentication lifecycle and CSRF protection tests",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -133,18 +133,60 @@
               "pm.test('Login returns 200', function () {",
               "    pm.response.to.have.status(200);",
               "});",
+              "const body = pm.response.json();",
               "pm.test('Login returns access token', function () {",
-              "    const body = pm.response.json();",
               "    pm.expect(body.success).to.eql(true);",
               "    pm.expect(body.data.accessToken).to.be.a('string').and.not.empty;",
               "    pm.environment.set('accessToken', body.data.accessToken);",
               "});",
+              "const cookie = pm.response.headers.get('Set-Cookie') || '';",
+              "const match = cookie.match(/(?:^|[,; ]+)refreshToken=([^;]+)/);",
               "pm.test('Login sets refresh cookie', function () {",
-              "    const cookie = pm.response.headers.get('Set-Cookie') || '';",
-              "    const match = cookie.match(/(?:^|[,; ]+)refreshToken=([^;]+)/);",
               "    pm.expect(match, 'refreshToken Set-Cookie header').to.not.equal(null);",
+              "});",
+              "if (match) {",
               "    pm.environment.set('refreshTokenA', match[1]);",
-              "});"
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Get CSRF Token A",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "refreshToken={{refreshTokenA}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/auth/csrf-token"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('CSRF token endpoint returns 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "const body = pm.response.json();",
+              "pm.test('CSRF token is generated', function () {",
+              "    pm.expect(body.success).to.eql(true);",
+              "    pm.expect(body.data.csrfToken).to.be.a('string').and.not.empty;",
+              "});",
+              "pm.environment.set('csrfTokenA', body.data.csrfToken);",
+              "const cookie = pm.response.headers.get('Set-Cookie') || '';",
+              "const match = cookie.match(/(?:^|[,; ]+)teamos\\.csrf-token=([^;]+)/);",
+              "pm.test('CSRF cookie is issued', function () {",
+              "    pm.expect(match, 'CSRF Set-Cookie header').to.not.equal(null);",
+              "});",
+              "if (match) {",
+              "    pm.environment.set('csrfCookieA', match[1]);",
+              "}"
             ]
           }
         }
@@ -157,47 +199,81 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "refreshToken={{refreshTokenA}}"
+            "value": "refreshToken={{refreshTokenA}}; teamos.csrf-token={{csrfCookieA}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrfTokenA}}"
           }
         ],
         "url": "{{baseUrl}}/api/v1/auth/refresh"
       },
       "event": [
         {
-          "listen": "prerequest",
+          "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "const token = pm.environment.get('refreshTokenA');",
-              "console.log('Refresh Token A exists:', Boolean(token));",
-              "console.log('Refresh Token A length:', token ? token.length : 0);",
-              "console.log('Cookie header exists:', Boolean(pm.request.headers.get('Cookie')));"
+              "pm.test('Refresh returns 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "const body = pm.response.json();",
+              "pm.test('New access token is returned', function () {",
+              "    pm.expect(body.success).to.eql(true);",
+              "    pm.expect(body.data.accessToken).to.be.a('string').and.not.empty;",
+              "});",
+              "pm.environment.set('accessToken', body.data.accessToken);",
+              "const cookie = pm.response.headers.get('Set-Cookie') || '';",
+              "const match = cookie.match(/(?:^|[,; ]+)refreshToken=([^;]+)/);",
+              "pm.test('New refresh cookie is issued', function () {",
+              "    pm.expect(match, 'new refreshToken Set-Cookie header').to.not.equal(null);",
+              "});",
+              "if (match) {",
+              "    pm.environment.set('refreshTokenB', match[1]);",
+              "    pm.test('Refresh token is rotated', function () {",
+              "        pm.expect(match[1]).to.not.eql(pm.environment.get('refreshTokenA'));",
+              "    });",
+              "}"
             ]
           }
-        },
+        }
+      ]
+    },
+    {
+      "name": "Get CSRF Token B",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "refreshToken={{refreshTokenB}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/auth/csrf-token"
+      },
+      "event": [
         {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "console.log('Refresh status:', pm.response.code);",
-              "console.log('Refresh response:', pm.response.text());",
-              "pm.test('Refresh returns 200', function () {",
+              "pm.test('New session CSRF endpoint returns 200', function () {",
               "    pm.response.to.have.status(200);",
               "});",
-              "pm.test('New access token is returned', function () {",
-              "    const body = pm.response.json();",
+              "const body = pm.response.json();",
+              "pm.test('New CSRF token is generated', function () {",
               "    pm.expect(body.success).to.eql(true);",
-              "    pm.expect(body.data.accessToken).to.be.a('string').and.not.empty;",
-              "    pm.environment.set('accessToken', body.data.accessToken);",
+              "    pm.expect(body.data.csrfToken).to.be.a('string').and.not.empty;",
               "});",
-              "pm.test('New refresh cookie is issued', function () {",
-              "    const cookie = pm.response.headers.get('Set-Cookie') || '';",
-              "    const match = cookie.match(/(?:^|[,; ]+)refreshToken=([^;]+)/);",
-              "    pm.expect(match, 'new refreshToken Set-Cookie header').to.not.equal(null);",
-              "    pm.environment.set('refreshTokenB', match[1]);",
-              "    pm.expect(match[1]).to.not.eql(pm.environment.get('refreshTokenA'));",
-              "});"
+              "pm.environment.set('csrfTokenB', body.data.csrfToken);",
+              "const cookie = pm.response.headers.get('Set-Cookie') || '';",
+              "const match = cookie.match(/(?:^|[,; ]+)teamos\\.csrf-token=([^;]+)/);",
+              "pm.test('New CSRF cookie is issued', function () {",
+              "    pm.expect(match, 'new CSRF cookie').to.not.equal(null);",
+              "});",
+              "if (match) {",
+              "    pm.environment.set('csrfCookieB', match[1]);",
+              "}"
             ]
           }
         }
@@ -210,7 +286,11 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "refreshToken={{refreshTokenA}}"
+            "value": "refreshToken={{refreshTokenA}}; teamos.csrf-token={{csrfCookieA}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrfTokenA}}"
           }
         ],
         "url": "{{baseUrl}}/api/v1/auth/refresh"
@@ -236,7 +316,11 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "refreshToken={{refreshTokenB}}"
+            "value": "refreshToken={{refreshTokenB}}; teamos.csrf-token={{csrfCookieB}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrfTokenB}}"
           }
         ],
         "url": "{{baseUrl}}/api/v1/auth/logout"
@@ -265,7 +349,11 @@
         "header": [
           {
             "key": "Cookie",
-            "value": "refreshToken={{refreshTokenB}}"
+            "value": "refreshToken={{refreshTokenB}}; teamos.csrf-token={{csrfCookieB}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrfTokenB}}"
           }
         ],
         "url": "{{baseUrl}}/api/v1/auth/refresh"
