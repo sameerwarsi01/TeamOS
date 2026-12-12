@@ -1,9 +1,8 @@
-﻿
-{
+﻿{
   "info": {
     "_postman_id": "teamos-api-tests",
     "name": "TeamOS API Tests",
-    "description": "Automated API, authentication lifecycle and CSRF protection tests",
+    "description": "Automated API, authentication lifecycle and CSRF security tests",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -274,6 +273,92 @@
               "if (match) {",
               "    pm.environment.set('csrfCookieB', match[1]);",
               "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject Invalid CSRF Token",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "refreshToken={{refreshTokenB}}; teamos.csrf-token={{csrfCookieB}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "definitely-invalid-csrf-token"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/auth/refresh"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Invalid CSRF token is rejected', function () {",
+              "    pm.response.to.have.status(403);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject CSRF Token From Different Session",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "refreshToken={{refreshTokenB}}; teamos.csrf-token={{csrfCookieA}}"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrfTokenA}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/auth/refresh"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('CSRF token from another session is rejected', function () {",
+              "    pm.response.to.have.status(403);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject Request Without CSRF Header",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Cookie",
+            "value": "refreshToken={{refreshTokenB}}; teamos.csrf-token={{csrfCookieB}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/auth/refresh"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Request without CSRF header is rejected', function () {",
+              "    pm.response.to.have.status(403);",
+              "});"
             ]
           }
         }
